@@ -15,8 +15,8 @@
   - 업로드 패키지 생성
 
 ### 2. 상태와 근거를 남긴다
-- 단계마다 상태를 `state.json`에 저장한다.
-- 모든 판단과 근거를 `logs/`에 남긴다.
+- 단계마다 상태를 `runs/<시각>/state.json`에 저장한다.
+- 모든 판단과 근거를 `runs/<시각>/`의 `agent_log.jsonl`과 `report.md`에 남긴다.
 
 ### 3. 사용자 확인은 최소화
 - 애매한 파일은 묻지 않고 `_review/` 폴더로 보내고 이유를 기록한다.
@@ -49,9 +49,13 @@
 
 | 경로 | 용도 |
 |---|---|
-| `src/` | 에이전트 본체 (Claude API 호출 루프, 상태·설정 관리, Uploader) |
-| `tools/` | 에이전트가 호출하는 도구 |
+| `main.py`, `config.yaml` | 실행 명령과 설정 |
+| `agent/` | 에이전트 본체 (Claude API 호출 루프, 상태·예산·보고서, 분석·정리 도구) |
+| `tools/` | 에이전트가 호출하는 기본 도구 (원본을 읽기만 함) |
+| `scripts/` | 샘플 생성, 정확도 평가 |
+| `tests/` | pytest |
 | `samples/photos/`, `samples/videos/` | 샘플 데이터 |
-| `logs/` | 판단과 근거 기록 |
+| `runs/<시각>/` | 실행별 state.json, agent_log.jsonl, report.md (git 제외) |
+| `prompts/` | 과제 지시서 |
 | `docs/` | 발표 자료 |
 | `output/` | 분류 결과 (실행 시 생성, git 제외) |

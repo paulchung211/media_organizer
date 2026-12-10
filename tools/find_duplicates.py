@@ -37,9 +37,10 @@ def _groups(edges):
     return [sorted(g) for g in out.values()]
 
 
-def find_duplicates(folder, max_distance=12):
+def find_duplicates(folder, max_distance=12, paths=None):
+    """paths를 주면 폴더 전체 대신 그 파일들만 검사한다."""
     by_sha, errors = {}, []
-    for p in list_media(folder):
+    for p in list_media(folder) if paths is None else paths:
         try:
             by_sha.setdefault(hashlib.sha256(p.read_bytes()).hexdigest(), []).append(p)
         except OSError as e:

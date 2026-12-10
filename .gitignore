@@ -11,3 +11,7 @@ venv/
 
 # 실행 결과물
 output/
+
+# 실행 기록
+runs/
+.pytest_cache/

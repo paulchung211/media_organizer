@@ -1,0 +1,16 @@
+# ---- 분류 구조: 주제 > 소주제 > (세분류) > 날짜 ----
+date_depth: month    # year | month | day
+fine_class: on       # on이면 세분류(인물_단독·인물_단체·풍경·음식 등) 폴더를 추가
+travel_only: off     # on이면 여행 사진만 정리
+home_city: 서울      # 이 도시 밖에서 찍으면 여행일 가능성이 높다고 본다
+
+# ---- 비용 ----
+max_cost_usd: 3.0    # 한도에 닿으면 멈추고 물어본다
+
+# ---- 모델 ----
+orchestrator_model: claude-sonnet-5-5
+orchestrator_effort: medium
+vision_model: claude-haiku-5-5
+vision_effort: medium
+vision_batch_size: 8   # 한 번에 묶어 보내는 파일 수
+max_turns: 60          # 지휘 모델의 최대 판단 횟수
