@@ -56,6 +56,11 @@ def export(run, dest=EXAMPLE):
     (dest / "tree.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
     (dest / "accuracy.md").write_text("# 정답표 대비 정확도\n\n" + render(run) + "\n", encoding="utf-8")
 
+    for m in sorted((out_dir / "upload_package").glob("*/upload_manifest.json")):
+        to = dest / "upload_manifest" / m.parent.name / m.name
+        to.parent.mkdir(parents=True)
+        to.write_text(m.read_text(encoding="utf-8"), encoding="utf-8")
+
     themes = {}
     for f in run.files.values():
         if f.get("dest"):

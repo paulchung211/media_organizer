@@ -10,6 +10,10 @@ from urllib.parse import quote
 
 from tools.common import resolve
 
+# 웹 갤러리가 카테고리를 알아보는 값. 화면에 보이는 이름(category_name)은 나중에 바꿔도 되지만 이 값은 바꾸지 않는다.
+CATEGORY_IDS = {"여행": "travel", "일상": "daily", "문서": "document", "광고": "ad", "스크린샷": "screenshot",
+                "기타": "etc"}
+
 _RESERVED = {"con", "prn", "aux", "nul", *(f"com{i}" for i in range(1, 10)), *(f"lpt{i}" for i in range(1, 10))}
 
 
@@ -96,12 +100,13 @@ def make_package(files, out):
             themes.setdefault(f["dest"].split("/")[0], []).append(f)
     sections = []
     for theme, items in sorted(themes.items()):
+        cid = CATEGORY_IDS[theme]
         entries, cards = [], []
         for f in items:
             a, thumb, copied = f["analysis"], f"thumbs/{f['id']}.jpg", out / f["dest"]
             shutil.copyfile(resolve(f["previews"][0]), pkg / thumb)
             entries.append({"id": f["id"], "file": f["dest"], "original_name": f["name"],
-                            "media_type": f["media_type"], "thumbnail": thumb, "theme": a["theme"],
+                            "media_type": f["media_type"], "thumbnail": thumb, "category_id": cid,
                             "subtopic": a["subtopic"], "fine_class": a["fine_class"], "travel": a["is_travel"],
                             "date": a["date"], "date_basis": a["date_basis"], "date_confidence": a["date_confidence"],
                             "place": a["place"], "size_bytes": copied.stat().st_size,
@@ -112,7 +117,7 @@ def make_package(files, out):
                          f'alt="{html.escape(f["name"])}"><figcaption>{caption}</figcaption></figure></a>')
         (pkg / theme).mkdir()
         (pkg / theme / "upload_manifest.json").write_text(
-            json.dumps({"category": theme, "count": len(entries), "files": entries}, ensure_ascii=False, indent=1),
+            json.dumps({"category_id": cid, "category_name": theme, "count": len(entries), "files": entries}, ensure_ascii=False, indent=1),
             encoding="utf-8")
         sections.append(f"<h2>{html.escape(theme)} <small>{len(items)}</small></h2><div class='g'>{''.join(cards)}</div>")
     (pkg / "index.html").write_text(

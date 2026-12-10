@@ -7,11 +7,11 @@ from types import SimpleNamespace
 import pytest
 
 import main as cli
-from agent.analyze import analyze_files, clean
+from agent.analyze import THEMES, analyze_files, clean
 from agent.config import load_config, validate
 from agent.llm import LLM, BudgetExceeded, cost_of, inflate
 from agent.loop import run_agent
-from agent.organize import date_parts, plan, safe, target_folder
+from agent.organize import CATEGORY_IDS, date_parts, plan, safe, target_folder
 from agent.state import Run, redact
 from agent.toolbox import SCHEMAS, Toolbox, ToolError
 from tools.common import ROOT
@@ -104,6 +104,8 @@ def test_full_run(tmp_path, media):
     assert sorted(p.name for p in copied) == sorted(p.name for p in before)
     assert [p.name for p in (out / "_review" / "화질불량").iterdir()] == [run.files["f001"]["name"]]
     m = json.loads((out / "upload_package" / "일상" / "upload_manifest.json").read_text(encoding="utf-8"))
+    assert (m["category_id"], m["category_name"]) == ("daily", "일상")
+    assert {f["category_id"] for f in m["files"]} == {"daily"}
     assert m["count"] == 3 and all((out / f["file"]).exists() for f in m["files"])
     assert "f001" not in {f["id"] for f in m["files"]}
     page = (out / "upload_package" / "index.html").read_text(encoding="utf-8")
@@ -481,6 +483,13 @@ def test_only_listed_files(tmp_path, media):
     run.data["only"] += ["없는파일.jpg"]
     with pytest.raises(ToolError):
         Toolbox(run, None).scan_folder()
+
+
+def test_category_ids_are_fixed():
+    """웹 갤러리가 기억하는 값이라 바꾸면 안 된다. 주제를 새로 만들면 여기에도 id를 더한다."""
+    assert CATEGORY_IDS == {"여행": "travel", "일상": "daily", "문서": "document", "광고": "ad",
+                            "스크린샷": "screenshot", "기타": "etc"}
+    assert set(CATEGORY_IDS) == set(THEMES)
 
 
 # ---------- 명령줄

@@ -58,5 +58,5 @@
 | `runs/<시각>/` | 실행별 state.json, agent_log.jsonl, report.md (git 제외) |
 | `examples/run_01/` | 전체 실행 기록(교수님 확인용, `--demo`가 재생) |
 | `prompts/` | 과제 지시서 |
-| `docs/` | 발표 자료 |
+| `docs/` | 실행별 평가 기록, 발표 자료 |
 | `output/` | 분류 결과 (실행 시 생성, git 제외) |

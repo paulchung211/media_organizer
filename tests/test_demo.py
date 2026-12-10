@@ -41,6 +41,11 @@ def test_demo_in_fresh_powershell_without_key(tmp_path):
     made = {p.relative_to(out).as_posix() for p in out.rglob("*") if p.is_file() and "upload_package" not in p.parts}
     assert made == {f["dest"] for f in old["files"].values() if f["dest"]}
     assert (out / "upload_package" / "index.html").exists()
+    want = {p.parent.name: json.loads(p.read_text(encoding="utf-8"))
+            for p in (EXAMPLE / "upload_manifest").glob("*/*.json")}
+    got = {p.parent.name: json.loads(p.read_text(encoding="utf-8"))
+           for p in (out / "upload_package").glob("*/upload_manifest.json")}
+    assert want and got == want
     events = [json.loads(x) for x in (run_dir / "agent_log.jsonl").read_text(encoding="utf-8").splitlines()]
     assert not [e for e in events if e["event"] == "api_call"]
 
