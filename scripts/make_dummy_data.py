@@ -4,7 +4,9 @@
 
 - 난수 시드(SEED)를 고정하고, 사용한 Picsum 사진 목록을 samples/picsum_manifest.json에
   저장하므로 다시 실행해도 파일명·시나리오·정답표가 같다.
-- 내려받은 원본은 output/picsum_cache/에 보관해 재실행 시 다시 받지 않는다.
+- 인물 사진은 Openverse API에서 CC0 사진을 검색해 사람이 눈으로 단독/단체를 확인하고 고른 목록
+  samples/people_manifest.json을 사용한다.
+- 내려받은 원본은 output/ 아래 캐시에 보관해 재실행 시 다시 받지 않는다.
 - 재실행 시 이전 ground_truth.csv에 적힌 파일만 지운다(직접 넣은 파일은 건드리지 않음).
 """
 import csv
@@ -31,6 +33,8 @@ SAMPLES = ROOT / "samples"
 PHOTOS = SAMPLES / "photos"
 VIDEOS = SAMPLES / "videos"
 CACHE = ROOT / "output" / "picsum_cache"
+PEOPLE_CACHE = ROOT / "output" / "people_cache"
+PEOPLE_MANIFEST = SAMPLES / "people_manifest.json"
 MANIFEST = SAMPLES / "picsum_manifest.json"
 TRUTH = SAMPLES / "ground_truth.csv"
 CREDITS = SAMPLES / "CREDITS.md"
@@ -42,6 +46,9 @@ N_LOWQ = 30
 # 일반 사진 450장의 EXIF 시나리오별 개수
 EXIF_PLAN = {"exif_gps": 200, "exif_date_only": 100, "exif_none": 90, "exif_distorted": 60}
 N_PHOTOS = sum(EXIF_PLAN.values())
+# 인물 사진 100장의 EXIF 시나리오별 개수
+PEOPLE_EXIF_PLAN = {"exif_gps": 45, "exif_date_only": 22, "exif_none": 20, "exif_distorted": 13}
+N_PEOPLE_TRAVEL = 30  # exif_gps 45장 중 여행지 GPS를 넣을 장수(나머지는 서울 일상)
 DUP_PLAN = {"copy": 14, "resize": 13, "crop": 13}
 DRAWN_PLAN = {"document": 15, "receipt": 15, "flyer": 15, "screenshot": 15}
 N_VIDEOS = 25
@@ -57,7 +64,8 @@ CITIES = {
 CAMERAS = [("Apple", "iPhone 13"), ("samsung", "SM-S911N"), ("Canon", "Canon EOS R6")]
 FIELDS = ["filename", "scenario", "original_date", "place", "duplicate_of", "media_type", "kind",
           "exif_scenario", "duplicate_type", "quality", "exif_date", "lat", "lon",
-          "date_clue", "place_clue", "source"]
+          "date_clue", "place_clue", "source",
+          "people", "travel"]  # people: single/group (빈칸은 표시하지 않은 사진)
 
 rng = random.Random(SEED)
 
@@ -126,6 +134,13 @@ class Names:
     def img_seq(self, ext="jpg"):
         self.img += rng.randint(1, 3)
         return self.claim(f"IMG_{self.img:04d}.{ext}")
+
+    def img_near(self, n):
+        """이미 쓴 번호 사이의 빈 번호 중 n에 가장 가까운 것을 쓴다."""
+        for d in range(10000):
+            for k in (n + d, n - d):
+                if k > 0 and f"img_{k:04d}.jpg" not in self.used:
+                    return self.claim(f"IMG_{k:04d}.jpg")
 
     def samsung(self, dt):
         return self.claim(dt.strftime("%Y%m%d_%H%M%S.jpg"))
@@ -202,6 +217,26 @@ def get_picsum(n):
     keep = [{k: x[k] for k in ("id", "author", "width", "height", "url")} for x in got]
     MANIFEST.write_text(json.dumps(keep, ensure_ascii=False, indent=1), encoding="utf-8")
     return keep
+
+
+def fetch_person(item):
+    path = PEOPLE_CACHE / f"{item['id']}.jpg"
+    if not path.exists():
+        r = http_get(item["url"])
+        if r is None:
+            sys.exit(f"인물 사진을 받지 못했습니다: {item['url']}")
+        Image.open(io.BytesIO(r.content)).verify()
+        tmp = path.with_suffix(".part")
+        tmp.write_bytes(r.content)
+        tmp.replace(path)
+
+
+def get_people():
+    PEOPLE_CACHE.mkdir(parents=True, exist_ok=True)
+    people = json.loads(PEOPLE_MANIFEST.read_text(encoding="utf-8"))
+    with ThreadPoolExecutor(4) as pool:
+        list(tqdm(pool.map(fetch_person, people), total=len(people), desc="인물 사진"))
+    return people
 
 
 def load(item):
@@ -544,6 +579,47 @@ def make_low_quality(items, trips):
     return rows
 
 
+def make_people(people, photo_rows, trips):
+    """인물 사진을 시간순 번호의 빈자리에 끼워 기존 사진과 섞는다."""
+    rng.seed(SEED + 1)  # 앞 단계와 독립적으로 고정
+    plan = [s for s, n in PEOPLE_EXIF_PLAN.items() for _ in range(n)]
+    assert len(plan) == len(people)
+    rng.shuffle(plan)
+    away = [t for t in trips if t[2] != "서울"]
+    numbered = sorted((dt, int(r["filename"][11:15])) for r, _, _, dt in photo_rows
+                      if r["filename"].startswith("photos/IMG_"))
+    rows, n_gps = [], 0
+    for item, scenario in zip(rng.sample(people, len(people)), plan):
+        trip = rng.choice(away)
+        dt, city, travel = random_moment(trip), trip[2], "yes"
+        if scenario == "exif_gps":
+            n_gps += 1
+            if n_gps > N_PEOPLE_TRAVEL:
+                dt = datetime(2021, 1, 10) + timedelta(days=rng.randrange(2100), hours=rng.randint(8, 20),
+                                                       minutes=rng.randrange(60), seconds=rng.randrange(60))
+                city, travel = "서울", "no"
+        kind = rng.random()
+        if scenario in ("exif_gps", "exif_date_only"):
+            style = "img" if kind < 0.65 else "samsung"
+        elif scenario == "exif_none":
+            style = "kakao" if kind < 0.55 else "img"
+        else:
+            style = "download" if kind < 1 / 3 else "img" if kind < 2 / 3 else "kakao"
+        if style == "img":
+            name = names.img_near(min(numbered, key=lambda x: abs(x[0] - dt))[1])
+        elif style == "download":
+            name = names.download()
+        else:
+            name = getattr(names, style)(dt)
+        img = Image.open(PEOPLE_CACHE / f"{item['id']}.jpg").convert("RGB")
+        img.thumbnail((MAX_SIDE, MAX_SIDE), Image.LANCZOS)
+        info = write_photo(name, img, scenario, dt, city)
+        rows.append(row(filename=f"photos/{name}", scenario=f"person_{item['people']}", original_date=fmt(dt),
+                        place=city, media_type="photo", kind="photo", exif_scenario=scenario, quality="ok",
+                        source=f"{item['source']}:{item['id']}", people=item["people"], travel=travel, **info))
+    return rows
+
+
 def cover(img, size):
     """비율을 유지하며 size를 꽉 채우도록 자른다."""
     s = max(size[0] / img.width, size[1] / img.height)
@@ -616,7 +692,7 @@ def clean_previous():
                 p.unlink(missing_ok=True)
 
 
-def write_credits(items):
+def write_credits(items, people):
     lines = ["# 샘플 데이터 출처", "",
              "사진은 [Lorem Picsum](https://picsum.photos)에서 받은 Unsplash 사진이며 "
              "[Unsplash 라이선스](https://unsplash.com/license)를 따른다. "
@@ -626,6 +702,12 @@ def write_credits(items):
              "| Picsum ID | 작가 | 원본 |", "|---|---|---|"]
     lines += [f"| {x['id']} | {x['author'].replace('|', '/')} | {x['url']} |"
               for x in sorted(items, key=lambda x: int(x["id"]))]
+    lines += ["", "## 인물 사진", "",
+              "[Openverse](https://openverse.org) API에서 찾은 [CC0](https://creativecommons.org/publicdomain/zero/1.0/) "
+              "사진이다. 등장인물은 EXIF에 적힌 장소·날짜와 아무 관련이 없다.", "",
+              "| 구분 | 제목 | 작가 | 라이선스 | 원본 |", "|---|---|---|---|---|"]
+    lines += [f"| {'단독' if x['people'] == 'single' else '단체'} | {(x['title'] or '-').replace('|', '/')} "
+              f"| {(x['creator'] or '-').replace('|', '/')} | {x['license'].upper()} | {x['page']} |" for x in people]
     CREDITS.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
@@ -644,6 +726,7 @@ def main():
     for p in (PHOTOS, VIDEOS):
         p.mkdir(parents=True, exist_ok=True)
     items = get_picsum(N_PHOTOS + N_LOWQ)
+    people = get_people()
     clean_previous()
     trips = make_trips()
     photos = make_photos(items[:N_PHOTOS], trips)
@@ -653,11 +736,12 @@ def main():
     # 저화질 사진은 다른 원본으로 만들어 중복 평가와 섞이지 않게 한다.
     rows += make_low_quality(items[N_PHOTOS:], trips)
     rows += make_videos(photos, trips)
+    rows += make_people(people, photos, trips)
     with TRUTH.open("w", encoding="utf-8-sig", newline="") as f:
         w = csv.DictWriter(f, FIELDS)
         w.writeheader()
         w.writerows(rows)
-    write_credits(items)
+    write_credits(items, people)
     report(rows)
 
 
