@@ -1,0 +1,13 @@
+# 비밀 정보 (API 키)
+.env
+
+# Python
+__pycache__/
+*.pyc
+
+# 가상환경
+venv/
+.venv/
+
+# 실행 결과물
+output/
