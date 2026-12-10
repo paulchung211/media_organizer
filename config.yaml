@@ -5,7 +5,7 @@ travel_only: off     # on이면 여행 사진만 정리
 home_city: 서울      # 이 도시 밖에서 찍으면 여행일 가능성이 높다고 본다
 
 # ---- 비용 ----
-max_cost_usd: 3.0    # 한도에 닿으면 멈추고 물어본다
+max_cost_usd: 50.0   # 한도에 닿으면 멈추고 물어본다
 
 # ---- 모델 ----
 orchestrator_model: claude-sonnet-5-5

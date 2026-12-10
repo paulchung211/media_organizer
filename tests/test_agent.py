@@ -345,7 +345,7 @@ def test_dry_run_copies_nothing(tmp_path, media):
 
 def test_config(tmp_path):
     cfg = load_config(ROOT / "config.yaml")
-    assert cfg["fine_class"] is True and cfg["travel_only"] is False and cfg["max_cost_usd"] == 3
+    assert cfg["fine_class"] is True and cfg["travel_only"] is False and cfg["max_cost_usd"] == 50
     assert validate({"fine_class": "off"})["fine_class"] is False
     for bad in ({"date_depth": "week"}, {"typo": 1}, {"fine_class": "maybe"}, {"max_cost_usd": 0}):
         with pytest.raises(ValueError):
