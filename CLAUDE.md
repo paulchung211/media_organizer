@@ -40,7 +40,7 @@
 ## 과제 제출물
 - [ ] Public GitHub 저장소
 - [ ] 소스코드
-- [ ] 샘플 데이터 (사진 500~600장, 동영상 20~30개)
+- [ ] 샘플 데이터 (사진 약 680장, 동영상 25개)
 - [ ] `requirements.txt`
 - [ ] `README.md`
 - [ ] `docs/presentation.pdf`
