@@ -57,13 +57,13 @@ def open_rgb(path):
         return ImageOps.exif_transpose(im).convert("RGB")
 
 
-def save_preview(img, dest, max_side):
+def save_preview(img, dest, max_side, quality=80):
     """EXIF(GPS 등) 없이 작은 JPEG로 저장한다. 원본보다 키우지는 않는다."""
     img = img.copy()
     img.thumbnail((max_side, max_side), Image.LANCZOS)
     img.info.clear()
     dest.parent.mkdir(parents=True, exist_ok=True)
-    img.save(dest, "JPEG", quality=80)
+    img.save(dest, "JPEG", quality=quality)
     return img.size
 
 

@@ -298,9 +298,88 @@ def test_clean_uses_metadata():
     a = clean(answer("f1", date="2023-99-99", date_basis="exif", place="부산", place_basis="gps"), f)
     assert (a["date"], a["place"]) == ("2023-04-15", "제주")
     assert clean(answer("f1", date="x", date_basis="filename"), f)["date"] == "2022-01-02"
-    assert clean(answer("f1", date="2023-05-05", date_basis="none"), f)["date"] is None
     b = clean(answer("f1", date="작년", date_basis="content", place="서울", place_basis="gps"), {"meta": {}})
     assert (b["date"], b["date_basis"], b["place"], b["place_basis"]) == (None, "none", None, "none")
+
+
+def test_clean_fills_obvious_clues_the_model_left_blank():
+    """파일명 날짜나 GPS가 있는데 모델이 비워 두던 오답의 재발 방지."""
+    blank = answer(date="2023-05-05", date_basis="none")
+    name = {"date_reliability": "missing", "filename_date": "2023-01-09 23:09:21"}
+    a = clean(blank, {"meta": name})
+    assert (a["date"], a["date_basis"], a["date_confidence"]) == ("2023-01-09", "filename", "medium")
+    a = clean(blank, {"meta": {**name, "date_reliability": "normal", "exif_date": "2022-05-16 01:02:03"}})
+    assert (a["date"], a["date_basis"]) == ("2022-05-16", "exif")
+    a = clean(blank, {"meta": {"date_reliability": "suspect", "exif_date": "2026-12-01 21:00:00"}})
+    assert (a["date"], a["date_basis"]) == (None, "none"), "의심되는 EXIF를 그냥 쓰면 안 된다"
+    a = clean(blank, {"meta": {"gps": {"lat": 37.5}, "city": "서울"}})
+    assert (a["place"], a["place_basis"]) == ("서울", "gps")
+
+
+def test_suspect_exif_is_not_used_as_date():
+    """왜곡이 의심되는 EXIF를 모델이 근거로 쓰던 오답(전체 실행 8건)의 재발 방지."""
+    m = {"date_reliability": "suspect", "exif_date": "2026-12-01 22:00:00"}
+    assert clean(answer(date="2026-12-01", date_basis="exif"), {"meta": m})["date"] is None
+    assert clean(answer(date="2026-12", date_basis="content"), {"meta": m})["date"] is None
+    a = clean(answer(date="2026-12-01", date_basis="exif"), {"meta": {**m, "filename_date": "2023-01-09 10:00:00"}})
+    assert (a["date"], a["date_basis"]) == ("2023-01-09", "filename")
+
+
+def test_travel_mismatch_is_reported_and_class_selector(tmp_path, media):
+    """목록이 100개에서 끊겨 GPS와 어긋난 분류를 못 본 오답(전체 실행 61건)의 재발 방지."""
+    run = make_run(tmp_path, media, home_city="달")
+    box = Toolbox(run, LLM(run, FakeClient()))
+    box.scan_folder()
+    box.analyze_images(["all"])
+    cities = {f["id"] for f in run.files.values() if f["meta"].get("city")}
+    odd = box.organize_files()["travel_mismatch"]
+    assert cities and {x for ids in odd.values() for x in ids} == cities
+    assert len(box.pick(["class:일상/풍경"])) == len(run.files)
+    with pytest.raises(ToolError):
+        box.pick(["class:일상/없음"])
+    box.update_classification([{"files": ["class:일상/풍경"], "set": {"theme": "여행", "is_travel": True}, "why": "x"}])
+    assert "travel_mismatch" not in box.organize_files()
+
+
+def test_content_date_is_never_borrowed_or_too_precise(tmp_path, media):
+    """시각 모델이 같은 묶음의 다른 파일 날짜를 옮겨 적던 오답의 재발 방지."""
+    guess = answer(date="2021-04-21", date_basis="content", date_confidence="high")
+    assert clean(guess, {}, {"2021-04-21"})["date"] is None
+    a = clean(guess, {}, {"2020-01-01"})
+    assert (a["date"], a["date_confidence"]) == ("2021-04", "low")
+    run = make_run(tmp_path, media)
+    client = FakeClient()
+    box = Toolbox(run, LLM(run, client))
+    box.scan_folder()
+    box.read_metadata(["all"])
+    other = run.files["f001"]["meta"]["exif_date"][:10]
+    video = run.files["f004"]
+    video["meta"]["filename_date"] = None
+    client.override = {"f004": {"date": other, "date_basis": "content"}}
+    box.analyze_images(["all"])
+    assert video["analysis"]["date"] is None
+
+
+def test_poor_quality_left_behind_is_reported(tmp_path, media):
+    """흐린 사진을 보지도 않고 남기던 오답의 재발 방지: 정리 결과가 모델에게 알려 준다."""
+    run = make_run(tmp_path, media)
+    box = Toolbox(run, LLM(run, FakeClient()))
+    box.scan_folder()
+    box.analyze_images(["all"])
+    run.files["f002"]["quality"] = {"is_dark": False, "is_blurry": True}
+    assert box.organize_files()["poor_quality_kept"] == ["f002"]
+    box.send_to_review([{"files": ["f002"], "category": "화질불량", "why": "흐림"}])
+    assert "poor_quality_kept" not in box.organize_files()
+
+
+def test_review_principles_reach_the_model(tmp_path, media):
+    """여러 장면의 동영상이나 날짜 모르는 사진을 review로 보내던 오답: 원칙이 요청에 실제로 실리는지 확인한다."""
+    client = FakeClient(FULL)
+    start(make_run(tmp_path, media), client)
+    chief = [r["system"] for r in client.requests if r["model"] == "claude-sonnet-5-5"]
+    eyes = [r["system"] for r in client.requests if r["model"] == "claude-haiku-5-5"]
+    assert all("동영상에 여러 장면이 섞였다는 것은 review에 보낼 이유가 아니다" in s for s in chief)
+    assert all("가장 대표적인 장면으로 분류" in s for s in eyes)
 
 
 def test_images_stored_as_paths(tmp_path, media):
@@ -394,12 +473,22 @@ def test_every_tool_asks_reason():
         assert "reason" in s["input_schema"]["required"] and hasattr(Toolbox, s["name"])
 
 
+def test_only_listed_files(tmp_path, media):
+    run = make_run(tmp_path, media)
+    run.data["only"] = [p.as_posix() for p in sorted(media.iterdir())[:2]]
+    assert Toolbox(run, None).scan_folder()["total"] == 2
+    run.files.clear()
+    run.data["only"] += ["없는파일.jpg"]
+    with pytest.raises(ToolError):
+        Toolbox(run, None).scan_folder()
+
+
 # ---------- 명령줄
 def test_cli(tmp_path, media, monkeypatch):
     monkeypatch.setattr(cli, "load_dotenv", lambda *a, **k: None)
     monkeypatch.setattr(cli, "RUNS", tmp_path / "runs")
     run = make_run(tmp_path, media)
-    monkeypatch.setattr(cli.Run, "create", classmethod(lambda cls, *a: run))
+    monkeypatch.setattr(cli.Run, "create", classmethod(lambda cls, *a, **k: run))
     script = [[use("scan_folder")], BudgetExceeded("한도")]
     monkeypatch.setattr(cli, "LLM", lambda r: LLM(r, FakeClient(script)))
     monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: False, raising=False)

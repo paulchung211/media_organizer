@@ -23,6 +23,11 @@ def _meta(f, key):
     return (f.get("meta") or {}).get(key)
 
 
+def _class(f):
+    a = f.get("analysis")
+    return f"{a['theme']}/{a['subtopic']}" if a else None
+
+
 SELECTORS = {
     "all": lambda f: True,
     "photos": lambda f: f["media_type"] == "photo",
@@ -38,7 +43,7 @@ SELECTORS = {
     "review": lambda f: f["status"] in ("review", "duplicate"),
 }
 FILES = {"type": "array", "items": {"type": "string"}, "minItems": 1,
-         "description": "파일 id(예: f001) 목록. id 대신 묶음 이름도 쓸 수 있다: " + ", ".join(SELECTORS)}
+         "description": "파일 id(예: f001) 목록. id 대신 묶음 이름도 쓸 수 있다: " + ", ".join(SELECTORS) + ". 'class:주제/소주제'(예: class:일상/도시)는 그 분류의 파일 전체"}
 
 
 def tool(name, description, properties=None, required=()):
@@ -128,6 +133,11 @@ class Toolbox:
                 out[n] = self.run.files[n]
             elif n in SELECTORS:
                 out.update({k: f for k, f in self.run.files.items() if SELECTORS[n](f)})
+            elif n.startswith("class:"):
+                got = {k: f for k, f in self.run.files.items() if _class(f) == n[6:]}
+                if not got:
+                    raise ToolError(f"그런 분류의 파일이 없습니다: {n}")
+                out.update(got)
             else:
                 raise ToolError(f"없는 파일 id 또는 묶음 이름입니다: {n}")
         return list(out.values())
@@ -181,6 +191,11 @@ class Toolbox:
         d = self.run.data
         if not self.run.files:
             paths = list_media(d["input"])
+            if d.get("only"):  # --files로 고른 파일만
+                wanted = set(d["only"])
+                paths = [p for p in paths if show(p) in wanted]
+                if len(paths) != len(wanted):
+                    raise ToolError(f"목록의 파일 {len(wanted)}개 중 {len(paths)}개만 입력 폴더에 있습니다")
             if d["sample"] and d["sample"] < len(paths):
                 paths = sorted(random.Random(d["seed"]).sample(paths, d["sample"]), key=lambda p: p.as_posix())
             for i, p in enumerate(paths, 1):
@@ -363,7 +378,22 @@ class Toolbox:
         self.run.data["organized"] = True
         text = organize.tree(dests.values())
         self.run.log("organized", options=opts, dry_run=dry, tree=text)
-        return {"dry_run": dry, "placed": len(todo), "skipped_not_travel": len(skipped), "tree": text}
+        result = {"dry_run": dry, "placed": len(todo), "skipped_not_travel": len(skipped), "tree": text}
+        kept = [f["id"] for f in self.run.files.values() if f["status"] == "pending" and SELECTORS["poor_quality"](f)]
+        if kept:
+            result["poor_quality_kept"] = kept
+            result["poor_quality_warning"] = "화질 기준을 넘었는데 review로 보내지 않은 파일이 있다. 직접 보고 의도된 사진이라 확인한 것이 아니면 review로 보내고 다시 정리한다."
+        home = self.run.config["home_city"]
+        odd = {}
+        for f in self.run.files.values():
+            city = _meta(f, "city")
+            if f["status"] == "pending" and f.get("analysis") and city and f["analysis"]["is_travel"] != (city != home):
+                odd.setdefault(city, []).append(f["id"])
+        if odd:
+            result["travel_mismatch"] = odd
+            result["travel_warning"] = (f"GPS 도시(키)와 여행 판단이 어긋난 파일들이다. 집은 {home}이다. "
+                                        "GPS가 틀렸다고 볼 이유가 없으면 고치고 다시 정리한다.")
+        return result
 
     def make_upload_package(self):
         if not self.run.data["organized"]:

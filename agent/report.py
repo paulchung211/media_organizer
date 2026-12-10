@@ -30,7 +30,9 @@ def write_report(run):
     calls = [e for e in events if e["event"] == "tool_call"]
     basis = Counter(f["analysis"]["date_basis"] for f in done)
     parts = [
-        f"# 실행 보고서 {d['run_id']}", "", f"- 목표: {d['goal']}",
+        f"# 실행 보고서 {d['run_id']}", "",
+        *(["> **데모 재생**: 저장된 실행의 Claude 판단을 재생했다. 이번에 쓴 API 비용은 $0이며, "
+           "아래 토큰과 비용은 원래 실행의 값이다.", ""] if d.get("demo") else []), f"- 목표: {d['goal']}",
         f"- 상태: {STATUS.get(d['status'], d['status'])}" + (" (시험 실행)" if d["dry_run"] else ""),
         f"- 파일 {len(files)}개, 분석 {len(done)}개, 검토로 보낸 파일 {len(aside)}개",
         f"- 비용 ${d['cost_usd']:.4f} / 한도 ${run.config['max_cost_usd']:.2f}",

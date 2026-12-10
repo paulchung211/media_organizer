@@ -27,7 +27,8 @@ class Run:
         self._lock = threading.RLock()
 
     @classmethod
-    def create(cls, goal, input_folder, config, dry_run=False, sample=None, seed=None, runs_dir=RUNS, output_dir=OUTPUT):
+    def create(cls, goal, input_folder, config, dry_run=False, sample=None, seed=None, runs_dir=RUNS, output_dir=OUTPUT,
+               only=None):
         name = base = datetime.now().strftime("%Y%m%d_%H%M%S")
         n = 1
         while (runs_dir / name).exists():
@@ -36,7 +37,7 @@ class Run:
         (runs_dir / name).mkdir(parents=True)
         run = cls(runs_dir / name, {
             "run_id": name, "goal": goal, "input": str(input_folder), "output_dir": str(output_dir / name),
-            "config": config, "dry_run": dry_run, "sample": sample, "seed": seed, "status": "running", "turns": 0,
+            "config": config, "dry_run": dry_run, "sample": sample, "seed": seed, "only": only, "status": "running", "turns": 0,
             "last_stop_reason": None, "cost_usd": 0.0, "usage": {}, "files": {}, "dup_candidates": [],
             "dup_decisions": [], "organized": False, "final_text": "", "messages": []})
         run.save()

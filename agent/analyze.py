@@ -13,10 +13,10 @@ PLACE_BASIS = ["gps", "image_text", "content", "none"]
 CONFIDENCE = ["high", "medium", "low"]
 DATE_RE = re.compile(r"^\d{4}(-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01]))?)?$")
 
-SYSTEM = """너는 개인 사진·동영상 정리 전문가다. 파일마다 미리보기 이미지와 메타데이터를 받고, 각 파일의 분류를 JSON으로 답한다. 동영상은 대표 프레임 3장이 한 파일이다.
+SYSTEM = """너는 개인 사진·동영상 정리 전문가다. 파일마다 미리보기 이미지와 메타데이터를 받고, 각 파일의 분류를 JSON으로 답한다. 동영상은 대표 프레임 3장이 한 파일이며, 장면이 여럿이면 가장 대표적인 장면으로 분류한다.
 
 theme(주제)
-- 여행: 집이 있는 도시 밖의 GPS이거나, 이미지가 여행임을 뚜렷이 보여줄 때. GPS가 없고 단지 경치가 좋다는 이유만으로 여행이라 하지 않는다.
+- 여행: GPS 도시가 집이 있는 도시와 다르면 찍힌 것이 음식·사물·인물이어도 여행이고, 같으면 경치가 좋아도 여행이 아니다. GPS가 없을 때만 이미지를 보고, 여행임이 뚜렷해야 여행이다. GPS가 없고 단지 경치가 좋다는 이유만으로 여행이라 하지 않는다.
 - 일상: 그 밖의 일반 사진. 문서: 서류·영수증. 광고: 전단·홍보물. 스크린샷: 휴대폰·PC 화면.
 is_travel은 theme이 여행일 때만 true다.
 subtopic(소주제): 짧은 한국어 명사 하나. 여행이면 장소(모르면 '장소미상'), 일상이면 인물·풍경·음식·동물·건축·사물 같은 갈래, 문서면 서류·영수증.
@@ -62,15 +62,34 @@ def describe(f, home_city):
     return json.dumps({k: v for k, v in info.items() if v is not None}, ensure_ascii=False)
 
 
-def clean(a, f):
-    """모델의 답에서 날짜·장소는 메타데이터 원본 값으로 바꿔 옮겨 적기 실수를 막는다."""
+def clean(a, f, others=()):
+    """모델의 답에서 날짜·장소는 메타데이터 원본 값으로 바꿔 옮겨 적기 실수를 막는다.
+
+    others는 같은 묶음에 있던 다른 파일들의 날짜다.
+    """
     m = f.get("meta") or {}
     a = dict(a)
     source = {"exif": m.get("exif_date"), "filename": m.get("filename_date")}
+    suspect = m.get("date_reliability") == "suspect"
+    if suspect and a["date_basis"] == "exif":
+        a["date_basis"] = "none"  # 왜곡이 의심되는 EXIF는 근거로 쓰지 않는다(지휘 모델이 확인 후 고칠 수는 있다)
     if a["date_basis"] in source:
         a["date"] = (source[a["date_basis"]] or "")[:10] or None
+    if a["date_basis"] == "content":
+        # 내용만으로는 날짜(일)까지 알 수 없다. 옆 파일의 날짜를 옮겨 적은 것이면 버린다.
+        a["date"] = None if a["date"] in others else (a["date"] or "")[:7] or None
+        if suspect and a["date"] and (m.get("exif_date") or "").startswith(a["date"]):
+            a["date"] = None  # 의심되는 EXIF를 내용 추정인 것처럼 옮겨 적은 것
+        a["date_confidence"] = "low"
     if a["date_basis"] == "none" or not a["date"] or not DATE_RE.match(a["date"]):
         a["date"], a["date_basis"], a["date_confidence"] = None, "none", "low"
+    if a["date_basis"] == "none":  # 확실한 단서가 있는데 모델이 비워 두면 그 단서를 쓴다
+        if m.get("date_reliability") == "normal" and m.get("exif_date"):
+            a["date"], a["date_basis"], a["date_confidence"] = m["exif_date"][:10], "exif", "high"
+        elif m.get("filename_date"):
+            a["date"], a["date_basis"], a["date_confidence"] = m["filename_date"][:10], "filename", "medium"
+    if a["place_basis"] == "none" and m.get("city"):
+        a["place"], a["place_basis"] = m["city"], "gps"
     if a["place_basis"] == "gps":
         a["place"] = (m.get("city") or a["place"]) if m.get("gps") else None
     if a["place_basis"] == "none" or not a["place"]:
@@ -90,7 +109,9 @@ def analyze_batch(llm, files, home_city):
     except (LLMError, json.JSONDecodeError):
         return {}
     by_id = {f["id"]: f for f in files}
-    return {fid: clean(a, by_id[fid]) for fid, a in answer.items() if fid in by_id}
+    dates = {fid: {(f.get("meta") or {}).get(k) for k in ("exif_date", "filename_date")} for fid, f in by_id.items()}
+    return {fid: clean(a, by_id[fid], {d[:10] for i, ds in dates.items() if i != fid for d in ds if d})
+            for fid, a in answer.items() if fid in by_id}
 
 
 def analyze_files(llm, files, on_result):
