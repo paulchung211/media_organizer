@@ -51,7 +51,7 @@ def measure(kind, value, run_id):
     def marked(fs):
         return sum(bool(f.get("analysis") and f["analysis"].get("conflict")) for f in fs)
     good_gps = [f for f in good if (f.get("meta") or {}).get("gps")]  # conflict는 GPS가 있는 사진에만 붙을 수 있다
-    has_mark = value == "conflict"  # 다른 실행은 conflict 표시 기능이 없던 때의 것이다
+    has_mark = value.startswith("conflict")  # 다른 실행은 conflict 표시 기능이 없던 때의 것이다
     reviewed = [f for f in files if f["status"] == "review"]
     return ({"set": kind, "review_minimize": value, "run_id": run_id, "status": d["status"], "files": len(files),
              "conflicts": len(bad), "conflicts_in_review": in_review(bad), "detect_rate": in_review(bad) / len(bad),
@@ -64,12 +64,12 @@ def measure(kind, value, run_id):
              "cost_usd": d["cost_usd"]},
             [{"set": kind, "review_minimize": value, "run_id": run_id, "file": f["name"],
               "conflict": int(f in bad), "category": f["review_category"], "reason": f["review_reason"]} for f in reviewed],
-            [{"set": kind, "run_id": run_id, "file": f["name"], "conflict": int(f["name"] in CONFLICT[kind]),
+            [{"set": kind, "version": value, "run_id": run_id, "file": f["name"], "conflict": int(f["name"] in CONFLICT[kind]),
               "gps_city": f["meta"].get("city"), "status": f["status"], "reason": f["analysis"]["conflict"]}
              for f in files if f.get("analysis") and f["analysis"].get("conflict")])
 
 
-VERSIONS = {"on": "ON", "off": "OFF", "gps": "GPS 예외", "conflict": "기본(conflict)"}
+VERSIONS = {"on": "ON", "off": "OFF", "gps": "GPS 예외", "conflict": "기본(conflict)", "conflict2": "기본(conflict)+단서 문구"}
 METRICS = [("모순 감지율 (모순 사진이 review로)", "detect_rate", "{:.1%}"), ("모순 사진에 conflict 표시", "mark_rate", "{:.1%}"),
            ("GPS 있는 정상 사진에 conflict 표시", "false_mark_rate", "{:.1%}"),
            ("정상 사진이 review로", "false_rate", "{:.1%}"), ("전체 review 수", "review_total", "{:.1f}"),
