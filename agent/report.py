@@ -24,6 +24,7 @@ def write_report(run):
     d, files = run.data, list(run.files.values())
     aside = [f for f in files if f["status"] in ("review", "duplicate")]
     done = [f for f in files if f.get("analysis")]
+    conflicts = [f for f in done if f["analysis"].get("conflict")]
     guessed = [f for f in done if f["analysis"]["date_basis"] not in ("exif", "none")]
     log = run.dir / "agent_log.jsonl"
     events = [json.loads(x) for x in log.read_text(encoding="utf-8").splitlines()] if log.exists() else []
@@ -34,13 +35,18 @@ def write_report(run):
         *(["> **데모 재생**: 저장된 실행의 Claude 판단을 재생했다. 이번에 쓴 API 비용은 $0이며, "
            "아래 토큰과 비용은 원래 실행의 값이다.", ""] if d.get("demo") else []), f"- 목표: {d['goal']}",
         f"- 상태: {STATUS.get(d['status'], d['status'])}" + (" (시험 실행)" if d["dry_run"] else ""),
-        f"- 파일 {len(files)}개, 분석 {len(done)}개, 검토로 보낸 파일 {len(aside)}개",
+        f"- 파일 {len(files)}개, 분석 {len(done)}개, 검토로 보낸 파일 {len(aside)}개, "
+        f"GPS와 내용이 어긋난 파일(conflict) {len(conflicts)}개",
         f"- 비용 ${d['cost_usd']:.4f} / 한도 ${run.config['max_cost_usd']:.2f}",
         f"- 결과 폴더: {d['output_dir'] if d['organized'] and not d['dry_run'] else '없음'}", "",
         "## 에이전트의 요약", "", d["final_text"] or "(없음)", "",
         "## 결과 폴더", "", "```", tree([f["dest"] for f in files if f.get("dest")]) or "(없음)", "```", "",
         "## 검토로 보낸 파일", "",
         table(["파일", "구분", "이유"], [(f["name"], f["review_category"], f["review_reason"]) for f in aside]), "",
+        "## GPS와 내용이 어긋난 파일 (conflict)", "",
+        "장소는 GPS를 우선했다. 이 표시 때문에 review로 보내지는 않는다.", "",
+        table(["파일", "GPS 도시", "이유"], [(f["name"], (f.get("meta") or {}).get("city"), f["analysis"]["conflict"])
+                                       for f in conflicts]), "",
         "## 날짜를 추정한 파일", "",
         table(["파일", "날짜", "근거", "신뢰도", "설명"],
               [(f["name"], f["analysis"]["date"], f["analysis"]["date_basis"], f["analysis"]["date_confidence"],

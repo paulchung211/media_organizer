@@ -25,7 +25,8 @@ fine_class(세분류): 주제와 상관없이 사진에 찍힌 대상으로 정�
 date: YYYY, YYYY-MM, YYYY-MM-DD 중 근거가 있는 만큼만. date_basis는 실제로 쓴 근거다.
 - EXIF가 normal이면 exif. missing이거나 suspect(왜곡 의심)면 파일명 날짜(filename), 이미지 속 날짜 글자(image_text), 계절·행사 같은 내용(content) 순으로 검토한다.
 - 근거가 없으면 date는 null, date_basis는 none. 추측으로 날짜를 지어내지 않는다. 촬영 날짜와 무관한 글자(유효기간, 광고 종료일)는 쓰지 않는다.
-place: GPS 도시가 있으면 그 도시(gps). 없으면 간판·랜드마크처럼 확실한 근거가 있을 때만 추정하고, 아니면 null과 none.
+place: GPS 도시가 있으면 그 도시(gps). 없으면 간판·랜드마크처럼 확실한 근거가 있을 때만 추정하고, 아니면 null과 none. 사진 내용이 GPS와 어긋나 보여도 place는 GPS를 따른다(포스터나 화면을 찍은 사진처럼 GPS가 맞는 경우가 많다).
+conflict: GPS 도시와 사진 내용이 뚜렷이 어긋나면 무엇이 어긋나는지 한국어 한 문장. 어긋나지 않거나 GPS가 없으면 null.
 
 confidence: 분류 전체의 확신. 무엇인지 알아보기 어려울 만큼 흐리거나 어두우면 low.
 reason: 판단 근거를 한국어 한두 문장으로.
@@ -42,7 +43,8 @@ def schema_for(ids):
              "is_travel": {"type": "boolean"}, "date": _NULLABLE, "date_basis": {"type": "string", "enum": DATE_BASIS},
              "date_confidence": {"type": "string", "enum": CONFIDENCE}, "place": _NULLABLE,
              "place_basis": {"type": "string", "enum": PLACE_BASIS},
-             "confidence": {"type": "string", "enum": CONFIDENCE}, "reason": {"type": "string"}}
+             "confidence": {"type": "string", "enum": CONFIDENCE}, "reason": {"type": "string"},
+             "conflict": _NULLABLE}
     item = {"type": "object", "properties": props, "required": list(props), "additionalProperties": False}
     return {"type": "object", "properties": {i: {"$ref": "#/$defs/file"} for i in ids}, "required": ids,
             "additionalProperties": False, "$defs": {"file": item}}
@@ -88,12 +90,15 @@ def clean(a, f, others=()):
             a["date"], a["date_basis"], a["date_confidence"] = m["exif_date"][:10], "exif", "high"
         elif m.get("filename_date"):
             a["date"], a["date_basis"], a["date_confidence"] = m["filename_date"][:10], "filename", "medium"
-    if a["place_basis"] == "none" and m.get("city"):
+    if m.get("gps") and m.get("city"):  # 장소는 GPS를 우선한다. 내용이 어긋나면 conflict에만 남긴다
         a["place"], a["place_basis"] = m["city"], "gps"
     if a["place_basis"] == "gps":
         a["place"] = (m.get("city") or a["place"]) if m.get("gps") else None
     if a["place_basis"] == "none" or not a["place"]:
         a["place"], a["place_basis"] = None, "none"
+    note = (a.pop("conflict", None) or "").strip()  # 예전 기록을 재생할 때는 이 항목이 없다
+    if note and note.lower() not in ("null", "none", "없음") and m.get("gps"):
+        a["conflict"] = note  # 어긋날 때만 남긴다. 이 표시 때문에 review로 보내지는 않는다
     return a
 
 

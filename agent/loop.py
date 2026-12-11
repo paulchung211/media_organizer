@@ -20,6 +20,20 @@ SYSTEM = """너는 사진·동영상을 정리하는 에이전트다. 사용자�
 일이 끝나면 도구를 더 부르지 말고 무엇을 어떻게 판단했는지 한국어로 짧게 요약한다."""
 
 
+# config의 review_minimize로 켜고 끄는 지침. 기본은 켜짐. gps는 켜되 GPS 예외를 붙인다(선택지).
+# 기본값에서는 GPS와 내용이 어긋나도 review로 보내지 않고 conflict 표시만 남긴다(analyze.py).
+REVIEW_RULE = next(x for x in SYSTEM.splitlines(keepends=True) if x.startswith("- review는 꼭 필요할 때만"))
+GPS_EXCEPTION = " 단, GPS 위치와 사진 내용이 어긋나면 review로 보낸다."
+
+
+def system_for(config):
+    """설정에 맞는 시스템 프롬프트. 설정에 값이 없는 예전 실행은 켜진 것으로 본다."""
+    mode = config.get("review_minimize", True)
+    if mode == "gps":
+        return SYSTEM.replace(REVIEW_RULE, REVIEW_RULE.rstrip("\n") + GPS_EXCEPTION + "\n")
+    return SYSTEM if mode else SYSTEM.replace(REVIEW_RULE, "")
+
+
 def first_message(run):
     c = run.config
     return (f"목표: {run.data['goal']}\n\n설정: 날짜 깊이={c['date_depth']}, 세분류={'on' if c['fine_class'] else 'off'}, "
@@ -75,7 +89,7 @@ def run_agent(run, llm, say=print):
             if data["turns"] >= run.config["max_turns"]:
                 data["status"] = "max_turns"
                 break
-            content, stop = llm.orchestrate(SYSTEM, SCHEMAS, data["messages"])
+            content, stop = llm.orchestrate(system_for(run.config), SCHEMAS, data["messages"])
             data["turns"] += 1
             data["last_stop_reason"] = stop
             for b in content:

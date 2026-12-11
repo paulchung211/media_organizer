@@ -506,3 +506,53 @@ def test_cli(tmp_path, media, monkeypatch):
     assert cli.main(["--resume", run.data["run_id"], "--max-cost", "5"]) == 0
     with pytest.raises(SystemExit):
         cli.main([])
+
+
+# ---------- review 최소화 지침
+def test_review_rule_switch():
+    from agent.loop import REVIEW_RULE, SYSTEM, system_for
+    assert system_for({}) == system_for(load_config(ROOT / "config.yaml")) == SYSTEM  # 기본은 켜짐
+    off = system_for(validate({"review_minimize": "off"}))
+    assert REVIEW_RULE in SYSTEM and REVIEW_RULE not in off
+    assert len(SYSTEM) - len(off) == len(REVIEW_RULE)  # 그 한 줄만 다르다
+    gps = system_for(validate({"review_minimize": "gps"}))
+    assert "어긋나면 review로 보낸다" in gps and gps.replace(" 단, GPS 위치와 사진 내용이 어긋나면 review로 보낸다.", "") == SYSTEM
+
+
+# ---------- GPS와 내용이 어긋난 파일(conflict)
+def test_conflict_is_marked_not_reviewed(tmp_path, media):
+    """conflict는 state·로그·report·upload_manifest에 남고, review로 가거나 장소가 바뀌지 않는다."""
+    why = "GPS는 내륙 도시인데 바다가 보임"
+    script = [FULL[0], FULL[1], FULL[2], FULL[4], FULL[5], FULL[6]]  # send_to_review 없이
+    run = make_run(tmp_path, media)
+    start(run, FakeClient(script, override={"f001": {"conflict": why, "place": "하와이", "place_basis": "content"},
+                                            "f002": {"conflict": None}}))
+    f1 = run.files["f001"]
+    assert f1["status"] == "pending" and not f1["dest"].startswith("_review/")
+    assert f1["analysis"]["conflict"] == why
+    assert (f1["analysis"]["place"], f1["analysis"]["place_basis"]) == (f1["meta"]["city"], "gps")  # GPS 우선
+    saved = json.loads((run.dir / "state.json").read_text(encoding="utf-8"))["files"]
+    assert saved["f001"]["analysis"]["conflict"] == why
+    entries = {e["id"]: e for m in Path(run.data["output_dir"]).glob("upload_package/*/upload_manifest.json")
+               for e in json.loads(m.read_text(encoding="utf-8"))["files"]}
+    assert entries["f001"]["conflict"] == why
+    assert len(entries) == 4 and all("conflict" not in e for i, e in entries.items() if i != "f001")
+    report = (run.dir / "report.md").read_text(encoding="utf-8")
+    assert "(conflict) 1개" in report and f"| {f1['name']} | {f1['meta']['city']} | {why} |" in report
+    logged = [json.loads(x) for x in (run.dir / "agent_log.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert [e["file"] for e in logged if e.get("conflict")] == ["f001"]
+
+
+def test_conflict_needs_gps_and_a_reason():
+    gps = {"meta": {"gps": {"lat": 37.5}, "city": "서울"}}
+    assert clean(answer(conflict="바다가 보임"), gps)["conflict"] == "바다가 보임"
+    for blank in (None, "", " ", "null", "없음"):
+        assert "conflict" not in clean(answer(conflict=blank), gps)
+    assert "conflict" not in clean(answer(), gps)  # 예전 기록 재생
+    assert "conflict" not in clean(answer(conflict="바다가 보임"), {"meta": {}})
+
+
+def test_conflict_is_asked_for():
+    from agent.analyze import SYSTEM, schema_for
+    item = schema_for(["f001"])["$defs"]["file"]
+    assert "conflict" in item["required"] and "\nconflict:" in SYSTEM

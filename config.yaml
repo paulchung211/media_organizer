@@ -2,6 +2,7 @@
 date_depth: month    # year | month | day
 fine_class: on       # on이면 세분류(인물_단독·인물_단체·풍경·음식 등) 폴더를 추가
 travel_only: off     # on이면 여행 사진만 정리
+review_minimize: on  # off면 'review는 꼭 필요할 때만 쓴다' 지침을 뺀다. gps면 켜되 GPS와 내용이 어긋난 파일은 review로
 home_city: 서울      # 이 도시 밖에서 찍으면 여행일 가능성이 높다고 본다
 
 # ---- 비용 ----

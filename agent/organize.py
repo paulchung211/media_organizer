@@ -110,7 +110,9 @@ def make_package(files, out):
                             "subtopic": a["subtopic"], "fine_class": a["fine_class"], "travel": a["is_travel"],
                             "date": a["date"], "date_basis": a["date_basis"], "date_confidence": a["date_confidence"],
                             "place": a["place"], "size_bytes": copied.stat().st_size,
-                            "sha256": hashlib.sha256(copied.read_bytes()).hexdigest()})
+                            "sha256": hashlib.sha256(copied.read_bytes()).hexdigest(),
+                            # GPS와 내용이 어긋난 파일에만 있다. 장소는 GPS를 따랐고, 값은 어긋난 이유다
+                            **({"conflict": a["conflict"]} if a.get("conflict") else {})})
             caption = html.escape(" · ".join(x for x in (a["subtopic"], a["date"] or "날짜미상", a["place"]) if x))
             play = '<b class="v">▶</b>' if f["media_type"] == "video" else ""
             cards.append(f'<a href="../{quote(f["dest"])}"><figure>{play}<img loading="lazy" src="{thumb}" '
