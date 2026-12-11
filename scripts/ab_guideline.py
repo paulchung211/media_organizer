@@ -30,7 +30,7 @@ def config_for(value):
     """기본 설정에서 review_minimize만 바꾼 설정 파일."""
     path = OUT / f"config_{value}.yaml"
     cfg = yaml.safe_load((ROOT / "config.yaml").read_text(encoding="utf-8"))
-    cfg["review_minimize"] = value
+    cfg["review_minimize"] = "on" if value == "conflict" else value  # conflict는 표시 기능을 넣은 뒤의 기본 설정
     path.write_text(yaml.safe_dump(cfg, allow_unicode=True), encoding="utf-8")
     return path
 
