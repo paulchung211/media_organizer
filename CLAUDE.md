@@ -38,12 +38,12 @@
 - 업로드는 `Uploader` 인터페이스로 분리한다.
 
 ## 과제 제출물
-- [ ] Public GitHub 저장소
+- [ ] Public GitHub 저장소: https://github.com/paulchung211/media_organizer
 - [ ] 소스코드
 - [ ] 샘플 데이터 (사진 약 680장, 동영상 25개)
 - [ ] `requirements.txt`
 - [ ] `README.md`
-- [ ] `docs/presentation.pdf`
+- [ ] `presentation/발표자료.pdf`
 
 ## 폴더 구조 (초안)
 
@@ -57,6 +57,9 @@
 | `samples/photos/`, `samples/videos/` | 샘플 데이터 |
 | `runs/<시각>/` | 실행별 state.json, agent_log.jsonl, report.md (git 제외) |
 | `examples/run_01/` | 전체 실행 기록(교수님 확인용, `--demo`가 재생) |
+| `examples/guideline_ab/` | review 지침 비교 실험 결과 |
+| `experiments/` | GPS 모순 시험 세트와 정답표, 실험 실행 기록 |
 | `prompts/` | 과제 지시서 |
-| `docs/` | 실행별 평가 기록, 발표 자료 |
+| `docs/` | 실행별 평가 기록, 실행 화면(`docs/screenshots/`) |
+| `presentation/` | 발표 자료 (`발표자료.pptx`, `발표자료.pdf`) |
 | `output/` | 분류 결과 (실행 시 생성, git 제외) |

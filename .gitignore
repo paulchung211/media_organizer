@@ -15,3 +15,6 @@ output/
 # 실행 기록
 runs/
 .pytest_cache/
+
+# Office 임시 파일 (PowerPoint로 열어 둘 때 생김)
+~$*

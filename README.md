@@ -1,5 +1,7 @@
 # Agentic AI 사진·동영상 분류기
 
+📑 발표 자료: [PDF](presentation/발표자료.pdf) · [PPTX](presentation/발표자료.pptx) · 🎬 시연 영상: [demo.mp4](presentation/demo.mp4)
+
 > "정리해줘" 한 문장이면, AI 에이전트가 사진과 동영상을 스스로 살펴보고 분류·정리한 뒤 웹 업로드 패키지까지 만든다.
 
 API 키가 없어도 저장된 실제 실행을 재생해 볼 수 있다. → [빠른 시작](#4-빠른-시작-windows-powershell)
@@ -18,6 +20,15 @@ API 키가 없어도 저장된 실제 실행을 재생해 볼 수 있다. → [�
 | 판단 | if 규칙 | LLM이 내용·메타데이터를 함께 보고 판단 |
 | 실수 | 그대로 진행 | 결과를 보고 고쳐 다시 정리 |
 | 근거 | 남지 않음 | 모든 판단의 이유를 기록 |
+
+**주요 기능.**
+
+- **자동 분류**: 주제 > 소주제 > (세분류) > 날짜 폴더로 복사한다. 날짜 깊이와 세분류는 설정으로 바꾼다.
+- **날짜·장소 추정**: EXIF가 없거나 의심되면 파일명, 이미지 속 글자, 내용 순으로 추정하고 근거와 신뢰도를 남긴다. 장소는 GPS를 우선한다.
+- **중복·저화질 정리**: SHA-256 완전 일치와 pHash 후보를 LLM이 직접 보고 확정한다. 흐리거나 어두운 사진과 함께 지우지 않고 `_review/`로 보낸다.
+- **동영상 분류**: 대표 장면 3장을 보고 사진과 같은 기준으로 분류한다.
+- **업로드 패키지**: 주제별 `upload_manifest.json`과 미리보기 `index.html`을 만든다.
+- **기록과 재생**: 판단과 이유를 `state.json`, `agent_log.jsonl`, `report.md`에 남긴다. `--resume`으로 이어서 하고, `--demo`로 API 키 없이 실제 실행을 재생한다.
 
 실제로 705개를 정리한 실행에서 에이전트는 폴더 정리를 끝낸 뒤 여행 분류가 GPS와 어긋났다는 결과를 보고, **분류를 고쳐 다시 정리했다**. 도구는 어긋난 파일을 알려줄 뿐, 고치고 다시 정리할지는 LLM이 정했다([기록](examples/run_01/agent_log.jsonl)).
 
@@ -75,12 +86,12 @@ flowchart TD
 
 ## 4. 빠른 시작 (Windows PowerShell)
 
-Python 3.15.2와 Windows 10에서 확인했다.
+**실행 환경**: Python 3.15(3.15.2)와 Windows 10에서 확인했다. 패키지 버전은 확인한 그대로 [requirements.txt](requirements.txt)에 고정했다.
 
 ### 설치
 
 ```powershell
-git clone <이 저장소 주소> media_organizer
+git clone https://github.com/paulchung211/media_organizer.git
 cd media_organizer
 python -m venv .venv
 .venv\Scripts\python -m pip install -r requirements.txt
@@ -130,6 +141,18 @@ Set-Content .env "ANTHROPIC_API_KEY=여기에_키" -Encoding ascii
 ## 5. 실행 결과
 
 샘플 705개 전체를 정리한 실제 기록이다. → [보고서](examples/run_01/report.md) · [폴더 트리](examples/run_01/tree.txt) · [정확도](examples/run_01/accuracy.md) · [판단 로그](examples/run_01/agent_log.jsonl) · [미리보기 HTML](examples/run_01/upload_preview/index.html)(내려받아 열기)
+
+### 실행 화면
+
+| 실행 (`python main.py --demo`) | 결과 폴더 |
+|---|---|
+| ![데모 실행 화면](docs/screenshots/01_demo.png) | ![결과 폴더](docs/screenshots/02_folders.png) |
+| **업로드 미리보기** | **실행 보고서** |
+| ![업로드 미리보기](docs/screenshots/03_gallery.png) | ![실행 보고서](docs/screenshots/04_report.png) |
+
+🎬 [시연 영상](presentation/demo.mp4) (42초): `--demo` 실행부터 결과 폴더, 업로드 미리보기, 보고서까지 이어서 보여 준다.
+
+실행 화면과 업로드 미리보기는 실제 화면이고, 결과 폴더와 보고서는 실제 결과를 보기 좋게 옮긴 것이다(보고서는 일부 생략).
 
 ### 카테고리별 개수
 
